@@ -4,6 +4,8 @@
  * an in-memory store when IndexedDB is unavailable (e.g. some private modes).
  */
 
+import { isNewer, positionIn, positionTime, type ProgressRecord } from './progress';
+
 export interface DocMeta {
   id: string;
   name: string;
@@ -12,6 +14,8 @@ export interface DocMeta {
   wordCount: number;
   /** Token index the reader last stopped at. */
   position: number;
+  /** When `position` last changed; missing on documents saved by older versions. */
+  positionAt?: number;
   addedAt: number;
   lastOpenedAt: number;
 }
@@ -103,6 +107,26 @@ export async function updateMeta(id: string, patch: Partial<Omit<DocMeta, 'id'>>
   const cur = await done(store.get(id) as IDBRequest<DocMeta | undefined>);
   if (cur) store.put({ ...cur, ...patch });
   await committed(tx);
+}
+
+/** Moves a document to a synced position, unless it has since moved on locally. */
+export async function applyRemotePosition(id: string, rec: ProgressRecord): Promise<boolean> {
+  const moved = (cur: DocMeta | undefined): DocMeta | null => {
+    if (!cur || !isNewer(rec, { p: cur.position, w: cur.wordCount, t: positionTime(cur) })) return null;
+    return { ...cur, position: positionIn(rec, cur.wordCount), positionAt: rec.t };
+  };
+  const db = await openDb();
+  if (!db) {
+    const next = moved(memory.meta.get(id));
+    if (next) memory.meta.set(id, next);
+    return next !== null;
+  }
+  const tx = db.transaction(META, 'readwrite');
+  const metaStore = tx.objectStore(META);
+  const next = moved(await done(metaStore.get(id) as IDBRequest<DocMeta | undefined>));
+  if (next) metaStore.put(next);
+  await committed(tx);
+  return next !== null;
 }
 
 export async function deleteDoc(id: string): Promise<void> {

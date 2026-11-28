@@ -45,7 +45,7 @@
             <span class="pointer-only">or </span><button id="browse-btn" type="button" class="link-btn">choose files</button>
             · <button id="sample-btn" type="button" class="link-btn">try a sample text</button>
           </p>
-          <p class="dz-note">Everything runs on your device. Files are never uploaded.</p>
+          <p class="dz-note">PDFs are read on your device and never uploaded.</p>
           <input id="file-input" type="file" accept="application/pdf,.pdf" multiple hidden />
         </div>
 
@@ -54,6 +54,47 @@
         <h2 class="section-title">Library</h2>
         <ul id="doc-list" class="doc-list"></ul>
         <p id="empty-library" class="empty">Your library is empty. Add a PDF to start reading.</p>
+
+        <details id="sync" class="sync">
+          <summary>
+            <span class="sync-title">Sync reading progress</span>
+            <span id="sync-status" class="sync-status" role="status"></span>
+          </summary>
+
+          <div id="sync-on" hidden>
+            <p>Add the same PDFs on your other devices, then connect each one with the setup code.</p>
+            <div class="sync-actions">
+              <button id="sync-copy" type="button" class="btn">Copy setup code</button>
+              <button id="sync-now" type="button" class="btn">Sync now</button>
+              <button id="sync-off-btn" type="button" class="btn">Disconnect this device</button>
+            </div>
+            <input id="sync-code" type="text" readonly hidden aria-label="Setup code" />
+            <p class="sync-note">
+              The setup code contains your GitHub token, so treat it like a password.
+              <a id="sync-gist" target="_blank" rel="noopener noreferrer">See what’s stored on GitHub</a>
+            </p>
+          </div>
+
+          <form id="sync-form" autocomplete="off">
+            <p id="sync-intro">
+              Pick up where you left off on any device. Positions are kept in a secret gist in your own GitHub account.
+              Your PDFs, their titles and their text stay on this device.
+            </p>
+            <ul id="sync-steps">
+              <li>
+                <strong>First device:</strong>
+                <a href="https://github.com/settings/personal-access-tokens/new?name=RSVP+Reader+sync&amp;description=Lets+RSVP+Reader+store+reading+positions+in+a+secret+gist&amp;expires_in=366&amp;gists=write" target="_blank" rel="noopener noreferrer">create a GitHub token</a>
+                (it can only use gists), then paste it here.
+              </li>
+              <li><strong>Other devices:</strong> copy the setup code from a connected device and paste it here.</li>
+            </ul>
+            <div class="sync-actions">
+              <input id="sync-input" type="password" required autocapitalize="off" spellcheck="false" placeholder="GitHub token or setup code" aria-label="GitHub token or setup code" />
+              <button id="sync-connect" type="submit" class="btn btn-primary">Connect</button>
+            </div>
+            <p id="sync-error" class="sync-error" role="alert"></p>
+          </form>
+        </details>
       </section>
 
       <section id="reader-view" class="reader" aria-label="Reader" hidden>
@@ -62,6 +103,12 @@
             <div id="word" class="word" aria-hidden="true"><span class="pre"></span><span class="pivot"></span><span class="post"></span></div>
           </div>
           <div id="stage-hint" class="stage-hint"></div>
+        </div>
+
+        <div id="remote" class="remote dim" role="status" hidden>
+          <span id="remote-text"></span>
+          <button id="remote-go" type="button" class="btn btn-primary">Go there</button>
+          <button id="remote-stay" type="button" class="btn">Stay here</button>
         </div>
 
         <div id="context" class="context" aria-label="Surrounding text. Click a word to continue from there."></div>

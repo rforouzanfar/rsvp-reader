@@ -7,6 +7,9 @@ import { clampWpm, loadSettings, saveSettings, WPM_STEP, type Settings, type The
 import { displayName, formatDuration, plural } from './format';
 import { SAMPLE_PAGES, SAMPLE_TITLE } from './sample';
 import { exitApp, initNative, registerServiceWorker, setKeepAwake } from './platform';
+import { sha256 } from './hash';
+import { nextTimestamp, positionIn, positionTime, type ProgressRecord } from './progress';
+import { SyncEngine, type KeyValue, type SyncStatus } from './sync';
 
 // ---------- DOM ----------
 
@@ -51,6 +54,24 @@ const ui = {
   fontSizeValue: byId<HTMLOutputElement>('font-size-value'),
   smartPauses: byId<HTMLInputElement>('smart-pauses'),
   rampUp: byId<HTMLInputElement>('ramp-up'),
+  sync: byId<HTMLDetailsElement>('sync'),
+  syncStatus: byId('sync-status'),
+  syncOn: byId('sync-on'),
+  syncCopy: byId<HTMLButtonElement>('sync-copy'),
+  syncNow: byId<HTMLButtonElement>('sync-now'),
+  syncOff: byId<HTMLButtonElement>('sync-off-btn'),
+  syncCode: byId<HTMLInputElement>('sync-code'),
+  syncGist: byId<HTMLAnchorElement>('sync-gist'),
+  syncForm: byId<HTMLFormElement>('sync-form'),
+  syncIntro: byId('sync-intro'),
+  syncSteps: byId('sync-steps'),
+  syncInput: byId<HTMLInputElement>('sync-input'),
+  syncConnect: byId<HTMLButtonElement>('sync-connect'),
+  syncError: byId('sync-error'),
+  remote: byId('remote'),
+  remoteText: byId('remote-text'),
+  remoteGo: byId<HTMLButtonElement>('remote-go'),
+  remoteStay: byId<HTMLButtonElement>('remote-stay'),
 };
 
 const wordParts = {
@@ -81,6 +102,13 @@ interface ReaderDoc {
   pageCount: number;
   /** Cached average time per word, in base-word units, keyed by smartPauses. */
   pace: Map<boolean, number>;
+  /** Last position saved or received, and when it changed. */
+  savedPosition: number;
+  positionAt: number;
+  /** Read or moved in since it was opened. */
+  touched: boolean;
+  /** A different position from another device, awaiting the reader's choice. */
+  remote: ProgressRecord | null;
 }
 
 let settings: Settings = loadSettings();
@@ -227,30 +255,181 @@ function onPlayerUpdate(state: PlayerState): void {
   ui.context.classList.toggle('visible', !state.playing);
   if (!state.playing) renderContext(state);
 
-  if (wasPlaying && !state.playing) flushPosition();
+  if (doc && state.playing) doc.touched = true;
+  if (wasPlaying && !state.playing) void flushPosition();
   else schedulePositionSave();
 }
 
 // ---------- Position persistence ----------
 
-function flushPosition(): void {
+async function flushPosition(): Promise<void> {
   window.clearTimeout(saveTimer);
   saveTimer = undefined;
-  if (doc?.id && player) {
-    store.updateMeta(doc.id, { position: player.position, lastOpenedAt: Date.now() }).catch(console.error);
+  if (!doc?.id || !player || player.position === doc.savedPosition) return;
+  // Only a real move gets a new timestamp, so merely opening a document
+  // never outranks progress made on another device.
+  doc.savedPosition = player.position;
+  // It does outrank everything seen so far, even from a device whose clock is ahead.
+  doc.positionAt = nextTimestamp(Date.now(), Math.max(doc.positionAt, sync.lookup(doc.id)?.t ?? 0));
+  doc.touched = true;
+  const playing = player.isPlaying;
+  try {
+    await store.updateMeta(doc.id, {
+      position: doc.savedPosition,
+      positionAt: doc.positionAt,
+      wordCount: doc.tokens.length,
+      lastOpenedAt: Date.now(),
+    });
+    sync.localChange(playing);
+  } catch (err) {
+    console.error(err);
   }
 }
 
 function schedulePositionSave(): void {
   if (!doc?.id || saveTimer !== undefined) return;
-  saveTimer = window.setTimeout(flushPosition, 1500);
+  saveTimer = window.setTimeout(() => void flushPosition(), 1500);
+}
+
+// ---------- Sync ----------
+
+const localKv: KeyValue = {
+  get: (key) => {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  set: (key, value) => {
+    try {
+      localStorage.setItem(key, value);
+    } catch (err) {
+      console.warn('Sync settings could not be saved:', err);
+    }
+  },
+  remove: (key) => {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // Nothing was stored.
+    }
+  },
+};
+
+const sync = new SyncEngine(
+  {
+    async list() {
+      await flushPosition();
+      const docs = await store.listDocs();
+      return docs.map((d) => ({ id: d.id, p: d.position, w: d.wordCount, t: positionTime(d) }));
+    },
+    async apply(id, rec) {
+      if (doc?.id === id && player) offerRemote(rec);
+      else if ((await store.applyRemotePosition(id, rec)) && !doc) await renderLibrary();
+    },
+    onStatus: renderSyncStatus,
+  },
+  localKv,
+);
+
+/** Another device has newer progress for the document that's open. */
+function offerRemote(rec: ProgressRecord): void {
+  // While playing, this device is the one being read on.
+  if (!doc || !player || player.isPlaying || rec.t <= doc.positionAt) return;
+  const position = positionIn(rec, doc.tokens.length);
+  if (position === player.position || (!doc.touched && player.position === doc.savedPosition)) {
+    adoptRemote(rec, position);
+    return;
+  }
+  doc.remote = rec;
+  const pct = Math.round((position / Math.max(1, doc.tokens.length - 1)) * 100);
+  ui.remoteText.textContent = `Another device is at page ${doc.tokens[position].page + 1} (${pct}%).`;
+  ui.remote.hidden = false;
+}
+
+/** Takes over another device's position as is, without marking it a local change. */
+function adoptRemote(rec: ProgressRecord, position: number): void {
+  if (!doc?.id || !player) return;
+  doc.savedPosition = position;
+  doc.positionAt = rec.t;
+  hideRemote();
+  if (player.position !== position) player.seek(position);
+  store.updateMeta(doc.id, { position, positionAt: rec.t, wordCount: doc.tokens.length }).catch(console.error);
+}
+
+function hideRemote(): void {
+  if (doc) doc.remote = null;
+  ui.remote.hidden = true;
+}
+
+/** Keeps this device's position and tells the others about it. */
+async function stayHere(): Promise<void> {
+  if (!doc?.id || !player || !doc.remote) return;
+  doc.positionAt = nextTimestamp(Date.now(), Math.max(doc.positionAt, doc.remote.t));
+  doc.savedPosition = player.position;
+  hideRemote();
+  await store.updateMeta(doc.id, { position: doc.savedPosition, positionAt: doc.positionAt, wordCount: doc.tokens.length });
+  sync.localChange(false);
+}
+
+function renderSyncStatus(status: SyncStatus): void {
+  const on = status.state !== 'off';
+  const needsToken = status.state === 'error' && status.needsToken;
+  ui.syncOn.hidden = !on;
+  ui.syncForm.hidden = on && !needsToken;
+  ui.syncIntro.hidden = on;
+  ui.syncSteps.hidden = false;
+  ui.syncNow.disabled = status.state === 'syncing';
+  if (sync.gistId) ui.syncGist.href = `https://gist.github.com/${sync.gistId}`;
+  if (!on) ui.syncCode.hidden = true;
+  ui.syncStatus.dataset.state = status.state;
+  ui.syncStatus.textContent =
+    status.state === 'off'
+      ? 'Off'
+      : status.state === 'syncing'
+        ? 'Syncing…'
+        : status.state === 'ok'
+          ? `Synced at ${new Date(status.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+          : status.message;
+}
+
+async function connectSync(): Promise<void> {
+  ui.syncError.textContent = '';
+  ui.syncConnect.disabled = true;
+  ui.syncConnect.textContent = 'Connecting…';
+  try {
+    await sync.connect(ui.syncInput.value);
+    ui.syncInput.value = '';
+  } catch (err) {
+    ui.syncError.textContent = err instanceof Error ? err.message : String(err);
+  } finally {
+    ui.syncConnect.disabled = false;
+    ui.syncConnect.textContent = 'Connect';
+  }
+}
+
+async function copySetupCode(): Promise<void> {
+  const code = sync.setupCode;
+  if (!code) return;
+  try {
+    await navigator.clipboard.writeText(code);
+    ui.syncCopy.textContent = 'Copied';
+    window.setTimeout(() => (ui.syncCopy.textContent = 'Copy setup code'), 2000);
+  } catch {
+    // Clipboard blocked: show the code so it can be copied by hand.
+    ui.syncCode.value = code;
+    ui.syncCode.hidden = false;
+    ui.syncCode.select();
+  }
 }
 
 // ---------- Views ----------
 
-function openReader(source: { id: string | null; name: string; pages: string[]; position: number }): void {
+function openReader(source: { id: string | null; name: string; pages: string[]; position: number; positionAt?: number }): void {
   const tokens = tokenize(source.pages);
   if (tokens.length === 0) return;
+  const position = Math.min(source.position, tokens.length - 1);
 
   closePlayer();
   doc = {
@@ -260,7 +439,12 @@ function openReader(source: { id: string | null; name: string; pages: string[]; 
     pageCount: source.pages.length,
     pageStarts: pageStartIndices(tokens, source.pages.length),
     pace: new Map(),
+    savedPosition: position,
+    positionAt: source.positionAt ?? 0,
+    touched: false,
+    remote: null,
   };
+  ui.remote.hidden = true;
   player = new RsvpPlayer(tokens, playerOptions(), onPlayerUpdate);
 
   ui.pageTotal.textContent = String(doc.pageCount);
@@ -272,20 +456,21 @@ function openReader(source: { id: string | null; name: string; pages: string[]; 
   ui.backBtn.hidden = false;
   window.scrollTo(0, 0);
 
-  player.seek(Math.min(source.position, tokens.length - 1));
+  player.seek(position);
   if (!history.state?.reader) history.pushState({ reader: true }, '');
 }
 
 function closePlayer(): void {
   if (!player) return;
   player.pause();
-  flushPosition();
+  void flushPosition();
   player.destroy();
   player = null;
 }
 
 function closeReader(): void {
   closePlayer();
+  hideRemote();
   doc = null;
   document.body.classList.remove('playing');
   setKeepAwake(false);
@@ -309,8 +494,9 @@ async function openStoredDoc(id: string): Promise<void> {
     statusRow('Library').fail('That document could not be loaded. Try adding it again.');
     return;
   }
-  openReader({ id, name: meta.name, pages, position: meta.position });
+  openReader({ id, name: meta.name, pages, position: meta.position, positionAt: positionTime(meta) });
   store.updateMeta(id, { lastOpenedAt: Date.now() }).catch(console.error);
+  void sync.auto();
 }
 
 // ---------- Library ----------
@@ -353,7 +539,8 @@ function renderDocItem(d: store.DocMeta): HTMLLIElement {
   del.title = 'Remove from library';
   del.setAttribute('aria-label', `Remove ${d.name} from library`);
   del.addEventListener('click', async () => {
-    if (!confirm(`Remove “${d.name}” from your library? Your reading position will be lost.`)) return;
+    const kept = sync.enabled ? 'Your synced reading position is kept.' : 'Your reading position will be lost.';
+    if (!confirm(`Remove “${d.name}” from your library? ${kept}`)) return;
     await store.deleteDoc(d.id);
     await renderLibrary();
   });
@@ -387,10 +574,9 @@ const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name
 
 async function fileId(buf: ArrayBuffer, file: File): Promise<string> {
   try {
-    const hash = await crypto.subtle.digest('SHA-256', buf);
-    return Array.from(new Uint8Array(hash).slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('');
+    const hash = await sha256(buf);
+    return Array.from(hash.slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('');
   } catch {
-    // crypto.subtle needs a secure context (https or localhost).
     return `f:${file.name}:${file.size}:${file.lastModified}`;
   }
 }
@@ -422,8 +608,19 @@ async function importFiles(files: File[]): Promise<void> {
         throw new Error('No selectable text found. This PDF is probably scanned images; run it through OCR first.');
       }
       const now = Date.now();
+      const synced = sync.lookup(id);
       await store.putDoc(
-        { id, name: displayName(file.name), size: file.size, pageCount: pages.length, wordCount, position: 0, addedAt: now, lastOpenedAt: now },
+        {
+          id,
+          name: displayName(file.name),
+          size: file.size,
+          pageCount: pages.length,
+          wordCount,
+          position: synced ? positionIn(synced, wordCount) : 0,
+          positionAt: synced?.t ?? 0,
+          addedAt: now,
+          lastOpenedAt: now,
+        },
         pages,
       );
       row.done(`${plural(pages.length, 'page')} · ${plural(wordCount, 'word')}`);
@@ -436,6 +633,7 @@ async function importFiles(files: File[]): Promise<void> {
 
   await renderLibrary();
   if (files.length === 1 && lastId) await openStoredDoc(lastId);
+  else void sync.auto();
 }
 
 // ---------- Events ----------
@@ -579,10 +777,32 @@ window.addEventListener('popstate', () => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     player?.pause();
-    flushPosition();
+    void sync.flush();
+    void flushPosition();
+  } else {
+    void sync.auto();
   }
 });
-window.addEventListener('pagehide', flushPosition);
+window.addEventListener('pagehide', () => void flushPosition());
+window.addEventListener('focus', () => void sync.auto());
+window.addEventListener('online', () => void sync.auto());
+
+ui.syncForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  void connectSync();
+});
+ui.syncNow.addEventListener('click', () => void sync.sync());
+ui.syncCopy.addEventListener('click', () => void copySetupCode());
+ui.syncOff.addEventListener('click', () => {
+  if (confirm('Stop syncing on this device? Your library and positions stay here, and the data on GitHub stays too.')) sync.disconnect();
+});
+ui.remoteGo.addEventListener('click', () => {
+  if (!doc?.remote || !player) return;
+  const position = positionIn(doc.remote, doc.tokens.length);
+  hideRemote();
+  player.seek(position);
+});
+ui.remoteStay.addEventListener('click', () => void stayHere());
 
 // ---------- Start ----------
 
@@ -600,6 +820,12 @@ initNative({
   },
   onPause() {
     player?.pause();
-    flushPosition();
+    void sync.flush();
+    void flushPosition();
+  },
+  onResume() {
+    void sync.auto();
   },
 });
+renderSyncStatus(sync.enabled ? { state: 'syncing' } : { state: 'off' });
+void sync.auto();

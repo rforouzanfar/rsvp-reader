@@ -32,12 +32,15 @@ export interface NativeHandlers {
   onBack(canGoBack: boolean): void;
   /** App moved to the background. */
   onPause(): void;
+  /** App came back to the foreground. */
+  onResume(): void;
 }
 
 export function initNative(handlers: NativeHandlers): void {
   if (!isNativeApp) return;
   void App.addListener('backButton', ({ canGoBack }) => handlers.onBack(canGoBack));
   void App.addListener('pause', () => handlers.onPause());
+  void App.addListener('resume', () => handlers.onResume());
 }
 
 export function exitApp(): void {
