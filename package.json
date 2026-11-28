@@ -13,12 +13,22 @@
     "preview": "vite preview",
     "typecheck": "tsc",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "cap:sync": "npm run build && cap sync",
+    "android": "npm run build && cap sync android && cap open android",
+    "ios": "npm run build && cap sync ios && cap open ios",
+    "icons": "python3 scripts/generate-icons.py"
   },
   "dependencies": {
+    "@capacitor-community/keep-awake": "7.1.0",
+    "@capacitor/android": "7.6.11",
+    "@capacitor/app": "7.1.2",
+    "@capacitor/core": "7.6.11",
+    "@capacitor/ios": "7.6.11",
     "pdfjs-dist": "5.4.624"
   },
   "devDependencies": {
+    "@capacitor/cli": "7.6.11",
     "pdf-lib": "1.17.1",
     "typescript": "5.9.3",
     "vite": "6.4.6",

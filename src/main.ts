@@ -6,6 +6,7 @@ import * as store from './storage';
 import { clampWpm, loadSettings, saveSettings, WPM_STEP, type Settings, type ThemeSetting } from './settings';
 import { displayName, formatDuration, plural } from './format';
 import { SAMPLE_PAGES, SAMPLE_TITLE } from './sample';
+import { exitApp, initNative, registerServiceWorker, setKeepAwake } from './platform';
 
 // ---------- DOM ----------
 
@@ -213,6 +214,7 @@ function onPlayerUpdate(state: PlayerState): void {
 
   const wasPlaying = document.body.classList.contains('playing');
   document.body.classList.toggle('playing', state.playing);
+  setKeepAwake(state.playing);
 
   ui.playBtn.innerHTML = state.playing ? ICONS.pause : state.finished ? ICONS.replay : ICONS.play;
   const label = state.playing ? 'Pause' : state.finished ? 'Read again from the start' : 'Play';
@@ -286,6 +288,7 @@ function closeReader(): void {
   closePlayer();
   doc = null;
   document.body.classList.remove('playing');
+  setKeepAwake(false);
   ui.docTitle.textContent = '';
   document.title = 'RSVP Reader';
   ui.readerView.hidden = true;
@@ -446,6 +449,10 @@ function seekToPage(): void {
 ui.backBtn.addEventListener('click', requestCloseReader);
 ui.themeBtn.addEventListener('click', () => updateSettings({ theme: NEXT_THEME[settings.theme] }));
 ui.browseBtn.addEventListener('click', () => ui.fileInput.click());
+// The whole drop zone opens the file picker (handy on phones).
+ui.dropzone.addEventListener('click', (e) => {
+  if (!(e.target as HTMLElement).closest('button')) ui.fileInput.click();
+});
 ui.sampleBtn.addEventListener('click', () => openReader({ id: null, name: SAMPLE_TITLE, pages: SAMPLE_PAGES, position: 0 }));
 ui.fileInput.addEventListener('change', () => {
   const files = Array.from(ui.fileInput.files ?? []);
@@ -584,3 +591,15 @@ window.addEventListener('pagehide', flushPosition);
 if (history.state?.reader) history.replaceState(null, '');
 syncSettingsUI();
 void renderLibrary();
+registerServiceWorker();
+initNative({
+  onBack(canGoBack) {
+    if (doc) requestCloseReader();
+    else if (canGoBack) history.back();
+    else exitApp();
+  },
+  onPause() {
+    player?.pause();
+    flushPosition();
+  },
+});

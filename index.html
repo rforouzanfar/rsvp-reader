@@ -2,11 +2,19 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <meta name="description" content="Speed-read PDFs one word at a time with Rapid Serial Visual Presentation." />
     <title>RSVP Reader</title>
+    <meta name="theme-color" content="#f6f5f1" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="RSVP Reader" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <script>
       // Apply the saved theme before first paint to avoid a flash.
       try {
@@ -32,9 +40,9 @@
             <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
             <path d="M14 3v5h5M12 18v-6M9 15l3-3 3 3" />
           </svg>
-          <p class="dz-title">Drop PDF files here</p>
+          <p class="dz-title"><span class="pointer-only">Drop PDF files here</span><span class="touch-only">Tap to add a PDF</span></p>
           <p class="dz-sub">
-            or <button id="browse-btn" type="button" class="link-btn">choose files</button>
+            <span class="pointer-only">or </span><button id="browse-btn" type="button" class="link-btn">choose files</button>
             · <button id="sample-btn" type="button" class="link-btn">try a sample text</button>
           </p>
           <p class="dz-note">Everything runs on your device. Files are never uploaded.</p>

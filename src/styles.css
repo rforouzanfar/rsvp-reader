@@ -87,6 +87,8 @@ body {
 
 body {
   min-height: 100vh;
+  /* Keep content clear of the notch and home indicator on phones. */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   background: var(--bg);
   color: var(--text);
   font: 15px/1.5 var(--font-ui);
@@ -194,6 +196,7 @@ main {
 /* ---------- Library ---------- */
 
 .dropzone {
+  cursor: pointer;
   padding: 40px 24px;
   text-align: center;
   background: var(--surface);
@@ -645,13 +648,22 @@ body.playing .dim:focus-within {
   opacity: 1;
 }
 
+.touch-only {
+  display: none;
+}
+
 @media (hover: none) {
   body.playing .dim {
     opacity: 0.35;
   }
 
-  .shortcuts {
+  .shortcuts,
+  .pointer-only {
     display: none;
+  }
+
+  .touch-only {
+    display: inline;
   }
 }
 

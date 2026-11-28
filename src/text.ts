@@ -44,6 +44,7 @@ const ABBREVIATIONS = new Set([
 const BULLET = /^[•▪◦●■□◆◇►▸‣⁃∙·*\-–]$/u;
 const HAS_ALNUM = /[\p{L}\p{N}]/u;
 const TRAILING_CLOSERS = /["'”’»)\]}*]+$/u;
+const BREAK_AFTER = /[-‐–—/_]/u;
 
 type Edge = 'first' | 'last';
 
@@ -152,7 +153,18 @@ function hardSplit(piece: string, max: number): string[] {
  */
 export function splitLongWord(word: string, max = MAX_TOKEN_LENGTH): string[] {
   if (Array.from(word).length <= max) return [word];
-  const parts = word.split(/(?<=[-‐–—/_])/u).filter(Boolean);
+  // Cut after each break character. (A regex lookbehind would be shorter,
+  // but Safari only supports those from iOS 16.4.)
+  const parts: string[] = [];
+  let part = '';
+  for (const ch of word) {
+    part += ch;
+    if (BREAK_AFTER.test(ch)) {
+      parts.push(part);
+      part = '';
+    }
+  }
+  if (part) parts.push(part);
   const packed: string[] = [];
   let cur = '';
   for (const part of parts) {
