@@ -6,7 +6,6 @@ import {
   MAX_TOKEN_LENGTH,
   pageStartIndices,
   splitLongWord,
-  stripPageFurniture,
   tokenize,
 } from '../src/text';
 
@@ -27,30 +26,6 @@ describe('cleanPageText', () => {
 
   it('expands ligatures and removes soft hyphens and zero-width spaces', () => {
     expect(cleanPageText('ﬁrst eﬀect co­operate zero​width')).toBe('first effect cooperate zerowidth');
-  });
-});
-
-describe('stripPageFurniture', () => {
-  it('removes page-number lines at the top or bottom of a page', () => {
-    const [a, b, c] = stripPageFurniture(['Body text\n12', '- 13 -\nMore text', 'Text\nPage 4 of 10']);
-    expect(a.trim()).toBe('Body text');
-    expect(b.trim()).toBe('More text');
-    expect(c.trim()).toBe('Text');
-  });
-
-  it('keeps numbers that are part of the text', () => {
-    expect(stripPageFurniture(['There were\n12 apples'])[0]).toBe('There were\n12 apples');
-  });
-
-  it('removes running headers repeated across pages', () => {
-    const bodies = ['Alpha text', 'Beta text', 'Gamma text', 'Delta text'];
-    const pages = bodies.map((b, i) => `A Study of Reading — Chapter ${i + 1}\n${b}`);
-    expect(stripPageFurniture(pages).map((p) => p.trim())).toEqual(bodies);
-  });
-
-  it('does not treat distinct first lines as headers', () => {
-    const pages = ['Alpha\nred', 'Beta\ngreen', 'Gamma\nblue'];
-    expect(stripPageFurniture(pages)).toEqual(pages);
   });
 });
 

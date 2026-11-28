@@ -2,7 +2,8 @@
  * Turns pdf.js text content into clean page text. Written against minimal
  * structural types so it runs the same in the browser and in Node tests.
  */
-import { cleanPageText, stripPageFurniture } from './text';
+import { stripPageFurniture, type Line, type PageLines } from './furniture';
+import { cleanPageText } from './text';
 
 export interface TextItemLike {
   str: string;
@@ -13,6 +14,8 @@ export interface TextItemLike {
 }
 
 export interface PdfPageLike {
+  /** Page box: [x0, y0, x1, y1]. */
+  view: number[];
   getTextContent(): Promise<{ items: unknown[] }>;
   cleanup?(): unknown;
 }
@@ -20,14 +23,6 @@ export interface PdfPageLike {
 export interface PdfDocLike {
   numPages: number;
   getPage(pageNumber: number): Promise<PdfPageLike>;
-}
-
-export interface Line {
-  text: string;
-  /** Baseline y in PDF units (grows upward). */
-  y: number;
-  /** Approximate font size of the line. */
-  h: number;
 }
 
 function isTextItem(x: unknown): x is TextItemLike {
@@ -101,13 +96,14 @@ export type ProgressCallback = (pagesDone: number, totalPages: number) => void;
 
 /** Extracts readable text for every page of a pdf.js document. */
 export async function extractPages(doc: PdfDocLike, onProgress?: ProgressCallback): Promise<string[]> {
-  const raw: string[] = [];
+  const raw: PageLines[] = [];
   for (let n = 1; n <= doc.numPages; n++) {
     const page = await doc.getPage(n);
     const content = await page.getTextContent();
-    raw.push(linesToText(itemsToLines(content.items)));
+    const [, bottom, , top] = page.view;
+    raw.push({ lines: itemsToLines(content.items), bottom, top });
     page.cleanup?.();
     onProgress?.(n, doc.numPages);
   }
-  return stripPageFurniture(raw).map(cleanPageText);
+  return stripPageFurniture(raw).map((lines) => cleanPageText(linesToText(lines)));
 }

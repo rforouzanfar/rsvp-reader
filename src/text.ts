@@ -2,9 +2,8 @@
  * Text cleanup and tokenization.
  *
  * Page text arrives from the PDF extractor with "\n" between lines and
- * "\n\n" between paragraphs. These helpers strip page furniture (page numbers,
- * running headers), repair line-break hyphenation, and turn the result into
- * the word tokens the RSVP player flashes one at a time.
+ * "\n\n" between paragraphs. These helpers repair line-break hyphenation and
+ * turn the result into the word tokens the RSVP player flashes one at a time.
  */
 
 export interface Token {
@@ -29,12 +28,6 @@ const LIGATURES: Record<string, string> = {
   'ﬆ': 'st',
 };
 
-const ROMAN = '(?=[ivx])x{0,3}(?:ix|iv|v?i{0,3})';
-const PAGE_NUMBER_LINE = new RegExp(
-  `^(?:page\\s+)?[-–—]?\\s*(?:\\d{1,4}|${ROMAN})\\s*[-–—]?(?:\\s*(?:of|/)\\s*\\d{1,4})?$`,
-  'i',
-);
-
 /** Abbreviations that end with a period but rarely end a sentence. */
 const ABBREVIATIONS = new Set([
   'mr.', 'mrs.', 'ms.', 'dr.', 'prof.', 'sr.', 'jr.', 'st.', 'vs.', 'e.g.', 'i.e.',
@@ -45,58 +38,6 @@ const BULLET = /^[•▪◦●■□◆◇►▸‣⁃∙·*\-–]$/u;
 const HAS_ALNUM = /[\p{L}\p{N}]/u;
 const TRAILING_CLOSERS = /["'”’»)\]}*]+$/u;
 const BREAK_AFTER = /[-‐–—/_]/u;
-
-type Edge = 'first' | 'last';
-
-function edgeLineIndex(lines: string[], edge: Edge): number {
-  if (edge === 'first') return lines.findIndex((l) => l.trim() !== '');
-  for (let i = lines.length - 1; i >= 0; i--) if (lines[i].trim() !== '') return i;
-  return -1;
-}
-
-function headerKey(line: string): string {
-  return line.trim().toLowerCase().replace(/\d+/g, '#').replace(/\s+/g, ' ');
-}
-
-/**
- * Removes page numbers and running headers/footers. A running header is a
- * first (or last) line that repeats, ignoring digits, on many pages.
- */
-export function stripPageFurniture(pages: string[]): string[] {
-  const split = pages.map((p) => p.split('\n'));
-  const edges: Edge[] = ['first', 'last'];
-
-  for (const lines of split) {
-    for (const edge of edges) {
-      for (let pass = 0; pass < 2; pass++) {
-        const i = edgeLineIndex(lines, edge);
-        if (i === -1 || !PAGE_NUMBER_LINE.test(lines[i].trim())) break;
-        lines[i] = '';
-      }
-    }
-  }
-
-  if (split.length >= 3) {
-    const threshold = Math.max(3, Math.ceil(split.length * 0.3));
-    for (const edge of edges) {
-      const counts = new Map<string, number>();
-      for (const lines of split) {
-        const i = edgeLineIndex(lines, edge);
-        if (i === -1) continue;
-        const key = headerKey(lines[i]);
-        counts.set(key, (counts.get(key) ?? 0) + 1);
-      }
-      for (const lines of split) {
-        const i = edgeLineIndex(lines, edge);
-        if (i === -1) continue;
-        const key = headerKey(lines[i]);
-        if (key.length <= 80 && (counts.get(key) ?? 0) >= threshold) lines[i] = '';
-      }
-    }
-  }
-
-  return split.map((lines) => lines.join('\n'));
-}
 
 /**
  * Normalizes one page of extracted text. Returns paragraphs joined by "\n\n",

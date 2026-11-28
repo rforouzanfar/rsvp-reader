@@ -120,7 +120,8 @@ PDF ──pdf.js──▶ text items ──extract.ts──▶ lines & paragraph
 | --- | --- |
 | `src/pdf.ts` | Loads a PDF with pdf.js in a web worker (lazy-loaded on first import). |
 | `src/extract.ts` | Groups text items into lines and detects paragraph breaks from vertical spacing. |
-| `src/text.ts` | Strips page furniture, repairs hyphenation, and tokenizes words with sentence, clause and paragraph flags. |
+| `src/furniture.ts` | Finds page numbers and running headers/footers by their position on the page. |
+| `src/text.ts` | Repairs hyphenation and tokenizes words with sentence, clause and paragraph flags. |
 | `src/timing.ts` | Finds the pivot letter and computes how long each frame stays on screen. |
 | `src/player.ts` | The RSVP engine: play, pause, seek, chunking and sentence navigation. No DOM code. |
 | `src/storage.ts` | IndexedDB library of documents and reading positions. |
