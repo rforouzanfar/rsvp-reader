@@ -6,7 +6,7 @@ Speed-read PDFs one word at a time using **Rapid Serial Visual Presentation (RSV
 
 Drop in a PDF and the app flashes its text word by word in a fixed spot on the screen. Your eyes stop jumping across lines, so you can read faster than you normally would. One letter of each word (the *optimal recognition point*) is highlighted and always sits on the same center line, so your eye never has to search for where the next word starts.
 
-Everything runs on your device. PDFs are never uploaded anywhere.
+PDFs are read on your device and never uploaded anywhere.
 
 ## Get the app
 
@@ -16,7 +16,7 @@ Everything runs on your device. PDFs are never uploaded anywhere.
 | **iPhone / iPad** | Open the link in Safari, tap **Share**, then **Add to Home Screen**. It opens full screen like an app and works offline. A native iOS app is also included; see [Building the native apps](#building-the-native-apps). |
 | **Android** | Download [`rsvp-reader.apk`](https://github.com/rforouzanfar/rsvp-reader/releases/latest/download/rsvp-reader.apk) on your phone and open it. Android will ask you to allow installs from your browser the first time. Or open the web link in Chrome and choose **Install app**. |
 
-Your library and reading positions are stored separately in each browser or app; they don't sync between devices.
+Each browser or app keeps its own library. Reading positions can be kept in step; see [Syncing between devices](#syncing-between-devices).
 
 ## Features
 
@@ -30,8 +30,23 @@ Your library and reading positions are stored separately in each browser or app;
 - **Context view**: when you pause, the surrounding text appears with the current word highlighted. Tap or click any word to continue from there.
 - **Navigation**: step by word or by sentence, scrub with the progress bar, or jump to a page.
 - **Library**: documents and your position in each are saved on the device, so you can close the app and pick up where you left off.
+- **Optional sync**: pick up where you left off on another device.
 - **Made for phones too**: tap the word to play or pause, the screen stays awake while you read, and the layout respects the notch and home indicator.
 - **Focus mode**: controls fade while you read. Light and dark themes, and a choice of fonts and text sizes.
+
+## Syncing between devices
+
+Sync is off until you connect it. It stores reading positions in a secret gist in your own GitHub account.
+
+1. On the first device, open **Sync reading progress** in the library, follow the link to create a GitHub token (it is pre-filled with only the *Gists* permission), and paste the token in.
+2. Press **Copy setup code**, and paste that code into the same box on each other device.
+3. Add the same PDFs on each device. PDFs themselves don't sync; a file is recognized by its contents, so its name doesn't matter.
+
+Progress syncs when you pause, about once a minute while playing, and when you return to the app. The most recent reading position wins. If another device has moved on in the document you have open, you're asked before anything jumps.
+
+**What is stored:** for each PDF, a SHA-256 fingerprint of the file, a word position, the word count and a time. Titles, file names and text are never sent. Secret gists are unlisted but not encrypted: anyone who has the link can read these numbers, and someone who has the same PDF could recognize its fingerprint.
+
+**The token:** the setup code contains it, so treat the code like a password. Each device keeps the token in the app's local storage, where other sites on the same `github.io` address could read it. It can read and change all your gists, but not your repositories. When it expires, paste a new one on each device. To stop a lost device, revoke the token on GitHub.
 
 ## Keyboard shortcuts
 
@@ -72,7 +87,7 @@ Then open the URL Vite prints (usually http://localhost:5173).
 GitHub Actions does the publishing:
 
 - **`pages.yml`**: every push to `main` runs the tests, builds, and deploys to GitHub Pages.
-- **`mobile.yml`**: every push builds the Android APK and compiles the iOS app for the simulator. Pushing a version tag also attaches the APK to a GitHub Release:
+- **`mobile.yml`**: every push builds an unsigned Android APK and compiles the iOS app for the simulator. Pushing a version tag also signs the APK and attaches it to a GitHub Release:
 
   ```bash
   npm version minor      # bumps package.json (the Android version follows it) and tags vX.Y.Z
@@ -87,7 +102,9 @@ The iOS and Android apps are [Capacitor](https://capacitorjs.com/) shells around
 
 **Android**: needs [Android Studio](https://developer.android.com/studio) (which includes the SDK) and JDK 21. Run `npm run android`, then press Run with a phone connected or an emulator selected. To build the APK from the command line: `npm run cap:sync && cd android && ./gradlew assembleDebug`.
 
-APKs are signed with `android/app/sideload-debug.keystore`, a deliberately public debug key, so each new APK installs over the previous one without losing your library. To publish on Google Play, create your own private upload key and build a signed release bundle (`./gradlew bundleRelease`).
+Released APKs are signed with a private key that is not in this repository. The release job reads it from two repository secrets, `ANDROID_KEYSTORE_BASE64` (a PKCS12 keystore with the alias `rsvp-reader`) and `ANDROID_KEYSTORE_PASSWORD`. Keep an offline backup: without the key, new versions can't install over old ones.
+
+> **Upgrading from v0.1.0:** that version was signed with a debug key that was published in this repository, so it should not be trusted. Uninstall it before installing a newer version. This removes the library stored in the Android app.
 
 **iOS**: needs a Mac with [Xcode](https://apps.apple.com/app/xcode/id497799835) 16 or newer. Run `npm run ios`, select your iPhone or a simulator, and press Run. To install on your own iPhone, sign in with your Apple ID under *Signing & Capabilities* and pick your team. A free Apple ID works, but the app has to be reinstalled every 7 days. TestFlight and the App Store require the [Apple Developer Program](https://developer.apple.com/programs/). Dependencies come through Swift Package Manager, so CocoaPods isn't needed.
 
@@ -108,6 +125,10 @@ PDF ──pdf.js──▶ text items ──extract.ts──▶ lines & paragraph
 | `src/player.ts` | The RSVP engine: play, pause, seek, chunking and sentence navigation. No DOM code. |
 | `src/storage.ts` | IndexedDB library of documents and reading positions. |
 | `src/settings.ts` | User preferences, kept in `localStorage`. |
+| `src/progress.ts` | Progress records and how they merge. |
+| `src/sync.ts` | Sync engine: each device writes its own file and reads everyone's. |
+| `src/gist.ts` | GitHub Gist client. |
+| `src/hash.ts` | SHA-256 fingerprints that identify a PDF. |
 | `src/platform.ts` | Native and installed-app glue: keep the screen awake, Android back button, offline service worker. |
 | `src/service-worker.js` | Caches the app for offline use (the build fills in the file list). |
 | `src/main.ts` | UI wiring: views, rendering, keyboard shortcuts and drag-and-drop. |
@@ -126,4 +147,4 @@ Supported platforms: iOS 15+, Android 6+ with an up-to-date Android System WebVi
 
 ## Tests
 
-The text pipeline, timing and player have unit tests. `tests/extract.test.ts` also generates a real PDF with [pdf-lib](https://pdf-lib.js.org/) and runs it through pdf.js to check header removal, page-number removal, hyphenation repair and paragraph detection from start to finish.
+The text pipeline, timing, player and sync have unit tests; sync is tested with several simulated devices sharing a simulated GitHub. `tests/extract.test.ts` also generates a real PDF with [pdf-lib](https://pdf-lib.js.org/) and runs it through pdf.js to check header removal, page-number removal, hyphenation repair and paragraph detection from start to finish.
