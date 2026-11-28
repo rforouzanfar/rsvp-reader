@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Speed-read PDFs one word at a time with Rapid Serial Visual Presentation." />
+    <title>RSVP Reader</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script>
+      // Apply the saved theme before first paint to avoid a flash.
+      try {
+        var theme = JSON.parse(localStorage.getItem('rsvp-reader:settings') || '{}').theme;
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <header class="topbar dim">
+      <button id="back-btn" class="icon-btn" type="button" aria-label="Back to library" title="Back to library (Esc)" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+      </button>
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span>RSVP Reader</div>
+      <div id="doc-title" class="doc-title"></div>
+      <button id="theme-btn" class="icon-btn" type="button"></button>
+    </header>
+
+    <main>
+      <section id="library-view" class="library" aria-label="Library">
+        <div id="dropzone" class="dropzone">
+          <svg class="dz-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+            <path d="M14 3v5h5M12 18v-6M9 15l3-3 3 3" />
+          </svg>
+          <p class="dz-title">Drop PDF files here</p>
+          <p class="dz-sub">
+            or <button id="browse-btn" type="button" class="link-btn">choose files</button>
+            · <button id="sample-btn" type="button" class="link-btn">try a sample text</button>
+          </p>
+          <p class="dz-note">Everything runs on your device. Files are never uploaded.</p>
+          <input id="file-input" type="file" accept="application/pdf,.pdf" multiple hidden />
+        </div>
+
+        <ul id="import-status" class="import-status" aria-live="polite"></ul>
+
+        <h2 class="section-title">Library</h2>
+        <ul id="doc-list" class="doc-list"></ul>
+        <p id="empty-library" class="empty">Your library is empty. Add a PDF to start reading.</p>
+      </section>
+
+      <section id="reader-view" class="reader" aria-label="Reader" hidden>
+        <div id="stage" class="stage" title="Click to play or pause">
+          <div class="word-frame">
+            <div id="word" class="word" aria-hidden="true"><span class="pre"></span><span class="pivot"></span><span class="post"></span></div>
+          </div>
+          <div id="stage-hint" class="stage-hint"></div>
+        </div>
+
+        <div id="context" class="context" aria-label="Surrounding text. Click a word to continue from there."></div>
+
+        <div class="progress dim">
+          <input id="seek" type="range" min="0" max="0" value="0" step="1" aria-label="Reading position" />
+          <div class="stats">
+            <label class="page-jump">
+              Page <input id="page-input" type="number" min="1" value="1" inputmode="numeric" aria-label="Go to page" />
+              of <span id="page-total">1</span>
+            </label>
+            <span id="stat-pct"></span>
+            <span id="stat-left"></span>
+          </div>
+        </div>
+
+        <div class="controls dim">
+          <button id="prev-sentence" class="ctl" type="button" aria-label="Previous sentence" title="Previous sentence (Shift+←)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14" /><path d="M18 6l-8 6 8 6z" class="fill" /></svg>
+          </button>
+          <button id="prev-word" class="ctl" type="button" aria-label="Previous word" title="Previous word (←)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+          </button>
+          <button id="play-btn" class="ctl play" type="button" aria-label="Play" title="Play / pause (Space)"></button>
+          <button id="next-word" class="ctl" type="button" aria-label="Next word" title="Next word (→)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6" /></svg>
+          </button>
+          <button id="next-sentence" class="ctl" type="button" aria-label="Next sentence" title="Next sentence (Shift+→)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14" /><path d="M6 6l8 6-8 6z" class="fill" /></svg>
+          </button>
+        </div>
+
+        <div class="settings dim">
+          <label class="setting setting-wide" for="wpm">
+            <span class="setting-label">Speed <span><output id="wpm-value"></output> wpm</span></span>
+            <input id="wpm" type="range" min="100" max="1200" step="25" />
+          </label>
+          <label class="setting">
+            <span class="setting-label">Words per flash</span>
+            <select id="chunk">
+              <option value="1">1 word</option>
+              <option value="2">2 words</option>
+              <option value="3">3 words</option>
+            </select>
+          </label>
+          <label class="setting">
+            <span class="setting-label">Font</span>
+            <select id="font-family">
+              <option value="sans">Sans-serif</option>
+              <option value="serif">Serif</option>
+              <option value="mono">Monospace</option>
+            </select>
+          </label>
+          <label class="setting setting-wide" for="font-size">
+            <span class="setting-label">Text size <span><output id="font-size-value"></output> px</span></span>
+            <input id="font-size" type="range" min="28" max="96" step="2" />
+          </label>
+          <label class="toggle">
+            <input id="smart-pauses" type="checkbox" />
+            <span>Pause longer at punctuation, numbers and long words</span>
+          </label>
+          <label class="toggle">
+            <input id="ramp-up" type="checkbox" />
+            <span>Ease in to full speed after pressing play</span>
+          </label>
+        </div>
+
+        <p class="shortcuts dim">
+          <kbd>Space</kbd> play / pause · <kbd>←</kbd> <kbd>→</kbd> word · <kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd> sentence ·
+          <kbd>↑</kbd> <kbd>↓</kbd> speed · <kbd>Esc</kbd> library
+        </p>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
