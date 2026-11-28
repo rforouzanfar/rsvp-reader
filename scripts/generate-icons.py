@@ -91,9 +91,10 @@ def outputs() -> dict:
         out[f"{res}/mipmap-{density}/ic_launcher_round.png"] = circle(round(48 * factor))
         out[f"{res}/mipmap-{density}/ic_launcher_foreground.png"] = foreground(round(108 * factor))
     for density, (w, h) in ANDROID_SPLASH.items():
+        # Android requires qualifiers in a fixed order: orientation, then night mode, then density.
         for night, bg in (("", LIGHT_BG), ("night-", DARK_BG)):
-            out[f"{res}/drawable-{night}port-{density}/splash.png"] = splash(bg, w, h)
-            out[f"{res}/drawable-{night}land-{density}/splash.png"] = splash(bg, h, w)
+            out[f"{res}/drawable-port-{night}{density}/splash.png"] = splash(bg, w, h)
+            out[f"{res}/drawable-land-{night}{density}/splash.png"] = splash(bg, h, w)
     out[f"{res}/drawable/splash.png"] = splash(LIGHT_BG, 480, 320)
     out[f"{res}/drawable-night/splash.png"] = splash(DARK_BG, 480, 320)
     return out
