@@ -15,13 +15,11 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "cap:sync": "npm run build && cap sync",
-    "android": "npm run build && cap sync android && cap open android",
     "ios": "npm run build && cap sync ios && cap open ios",
     "icons": "python3 scripts/generate-icons.py"
   },
   "dependencies": {
     "@capacitor-community/keep-awake": "7.1.0",
-    "@capacitor/android": "7.6.11",
     "@capacitor/app": "7.1.2",
     "@capacitor/core": "7.6.11",
     "@capacitor/ios": "7.6.11",

@@ -47,11 +47,11 @@ function serviceWorker(): Plugin {
 
 export default defineConfig({
   // Relative base so the same build works on GitHub Pages (/rsvp-reader/)
-  // and inside the iOS/Android apps.
+  // and inside the iOS app.
   base: './',
   plugins: [serviceWorker()],
   // Oldest engines we support: iOS 15 (module workers, top-level await) and
-  // current Android System WebView / desktop browsers.
+  // current mobile and desktop browsers.
   build: { target: ['safari15', 'chrome96', 'firefox96', 'edge96'] },
   optimizeDeps: { esbuildOptions: { target: 'es2022' } },
   test: {

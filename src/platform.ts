@@ -1,5 +1,5 @@
 /**
- * Platform glue: the native iOS/Android shells (Capacitor) and the
+ * Platform glue: the native iOS shell (Capacitor) and the
  * installable web app (service worker). Everything degrades to a no-op
  * where unsupported.
  */
@@ -28,8 +28,6 @@ export function setKeepAwake(on: boolean): void {
 }
 
 export interface NativeHandlers {
-  /** Android hardware/gesture back. */
-  onBack(canGoBack: boolean): void;
   /** App moved to the background. */
   onPause(): void;
   /** App came back to the foreground. */
@@ -38,13 +36,8 @@ export interface NativeHandlers {
 
 export function initNative(handlers: NativeHandlers): void {
   if (!isNativeApp) return;
-  void App.addListener('backButton', ({ canGoBack }) => handlers.onBack(canGoBack));
   void App.addListener('pause', () => handlers.onPause());
   void App.addListener('resume', () => handlers.onResume());
-}
-
-export function exitApp(): void {
-  if (isNativeApp) void App.exitApp();
 }
 
 /** Registers the offline service worker for the hosted web app. */

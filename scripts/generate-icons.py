@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Renders every icon and splash image (web, iOS, Android) from one vector mark.
+"""Renders every icon and splash image (web, iOS) from one vector mark.
 
 Requires `rsvg-convert` (librsvg: `brew install librsvg`). On macOS, `sips`
 is also used to strip the alpha channel from the iOS App Store icon.
@@ -28,10 +28,6 @@ MARK = """
   <rect x="56.5" y="44.5" width="25.5" height="11" rx="5.5" fill="#e9e9ee"/>
 """
 
-ANDROID_DENSITIES = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
-# Portrait splash sizes Capacitor's template uses, per density.
-ANDROID_SPLASH = {"mdpi": (320, 480), "hdpi": (480, 800), "xhdpi": (720, 1280), "xxhdpi": (960, 1600), "xxxhdpi": (1280, 1920)}
-
 
 def mark(size: float, scale: float, cx: float, cy: float) -> str:
     """The mark drawn `scale` x `size` wide (in its 100-unit box), centered at cx, cy."""
@@ -49,16 +45,6 @@ def full_bleed(size: int, scale: float = 1.0) -> str:
 
 def rounded(size: int) -> str:
     return svg(size, size, f'<rect width="{size}" height="{size}" rx="{size * 0.22}" fill="{BG}"/>' + mark(size, 1.0, size / 2, size / 2))
-
-
-def circle(size: int) -> str:
-    r = size / 2
-    return svg(size, size, f'<circle cx="{r}" cy="{r}" r="{r}" fill="{BG}"/>' + mark(size, 0.86, r, r))
-
-
-def foreground(size: int) -> str:
-    """Android adaptive-icon foreground: the mark inside the 66% safe zone."""
-    return svg(size, size, mark(size, 0.74, size / 2, size / 2))
 
 
 def splash(bg: str, w: int, h: int) -> str:
@@ -85,18 +71,6 @@ def outputs() -> dict:
         "ios/App/App/Assets.xcassets/Splash.imageset/splash-2732x2732.png": splash(LIGHT_BG, 2732, 2732),
         "ios/App/App/Assets.xcassets/Splash.imageset/splash-2732x2732-dark.png": splash(DARK_BG, 2732, 2732),
     }
-    res = "android/app/src/main/res"
-    for density, factor in ANDROID_DENSITIES.items():
-        out[f"{res}/mipmap-{density}/ic_launcher.png"] = rounded(round(48 * factor))
-        out[f"{res}/mipmap-{density}/ic_launcher_round.png"] = circle(round(48 * factor))
-        out[f"{res}/mipmap-{density}/ic_launcher_foreground.png"] = foreground(round(108 * factor))
-    for density, (w, h) in ANDROID_SPLASH.items():
-        # Android requires qualifiers in a fixed order: orientation, then night mode, then density.
-        for night, bg in (("", LIGHT_BG), ("night-", DARK_BG)):
-            out[f"{res}/drawable-port-{night}{density}/splash.png"] = splash(bg, w, h)
-            out[f"{res}/drawable-land-{night}{density}/splash.png"] = splash(bg, h, w)
-    out[f"{res}/drawable/splash.png"] = splash(LIGHT_BG, 480, 320)
-    out[f"{res}/drawable-night/splash.png"] = splash(DARK_BG, 480, 320)
     return out
 
 
@@ -140,10 +114,6 @@ def main() -> None:
         render(path, source)
     strip_alpha("ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png")
     ios_splash_contents()
-    Path("android/app/src/main/res/values/ic_launcher_background.xml").write_text(
-        '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
-        f'    <color name="ic_launcher_background">{BG.upper()}</color>\n</resources>\n'
-    )
     print(f"rendered {len(outputs())} images")
 
 

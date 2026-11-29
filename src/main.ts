@@ -6,7 +6,7 @@ import * as store from './storage';
 import { clampWpm, loadSettings, saveSettings, WPM_STEP, type Settings, type ThemeSetting } from './settings';
 import { displayName, formatDuration, plural } from './format';
 import { SAMPLE_PAGES, SAMPLE_TITLE } from './sample';
-import { exitApp, initNative, registerServiceWorker, setKeepAwake } from './platform';
+import { initNative, registerServiceWorker, setKeepAwake } from './platform';
 import { sha256 } from './hash';
 import { nextTimestamp, positionIn, positionTime, type ProgressRecord } from './progress';
 import { SyncEngine, type KeyValue, type SyncStatus } from './sync';
@@ -813,11 +813,6 @@ syncSettingsUI();
 void renderLibrary();
 registerServiceWorker();
 initNative({
-  onBack(canGoBack) {
-    if (doc) requestCloseReader();
-    else if (canGoBack) history.back();
-    else exitApp();
-  },
   onPause() {
     player?.pause();
     void sync.flush();
